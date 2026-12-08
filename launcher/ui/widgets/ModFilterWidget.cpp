@@ -266,7 +266,19 @@ void ModFilterWidget::loadVersionList()
             m_ui->versions->setEnabled(false);
             m_ui->showAllVersions->setEnabled(false);
         });
-        connect(task.get(), &Task::finished, this, [this] { m_versionsProxy->setSourceModel(m_versionList.get()); });
+        connect(task.get(), &Task::finished, this, [this] {
+            m_versionsProxy->setSourceModel(m_versionList.get());
+            // 版本列表是异步加载的，构造时 setCheckedItems 会因列表为空而丢失勾选，加载完成后需要重新应用
+            if (!m_instance) {
+                return;
+            }
+            const auto version = m_instance->getPackProfile()->getComponentVersion("net.minecraft");
+            if (version.isEmpty()) {
+                return;
+            }
+            m_ui->versions->setCheckedItems({ version });
+            m_ui->version->setCurrentIndex(m_ui->version->findText(version));
+        });
 
         if (!task->isRunning()) {
             task->start();
@@ -361,6 +373,12 @@ void ModFilterWidget::onShowAllVersionsChanged()
 void ModFilterWidget::onVersionFilterChanged(int /*unused*/)
 {
     auto versions = m_ui->versions->checkedItems();
+
+    // 版本列表尚未加载完成时，空勾选不代表用户取消筛选，保留实例的默认版本过滤
+    if (versions.isEmpty() && (m_ui->versions->model() == nullptr || m_ui->versions->model()->rowCount() == 0)) {
+        return;
+    }
+
     versions.sort();
     std::vector<Version> currentList;
 

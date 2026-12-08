@@ -214,6 +214,7 @@ class Request : public Task {
     void segmentFinished(int index);
     void finishSegmentedDownload(const QString& error);
     std::vector<std::unique_ptr<Segment>> m_segments;
+    QNetworkRequest m_segBaseRequest;
     bool m_segmentedDownload = false;
     qint64 m_segTotalSize = 0;
     qint64 m_segReceived = 0;

@@ -491,6 +491,7 @@ void Request::startSegmentedDownload(const QNetworkRequest& baseRequest)
 
     QNetworkRequest probeRequest(baseRequest);
     probeRequest.setRawHeader("Range", "bytes=0-0");
+    m_segBaseRequest = baseRequest;
 
     auto* reply = m_network->get(probeRequest);
     m_reply.reset(reply);
@@ -577,7 +578,7 @@ void Request::probeFinished()
             return;
         }
 
-        QNetworkRequest segmentRequest(baseRequest);
+        QNetworkRequest segmentRequest(m_segBaseRequest);
         segmentRequest.setRawHeader("Range",
                                     QStringLiteral("bytes=%1-%2").arg(segment.start).arg(segment.end).toUtf8());
 

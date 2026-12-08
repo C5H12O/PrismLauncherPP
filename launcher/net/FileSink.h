@@ -54,6 +54,8 @@ class FileSink : public Sink {
 
     auto hasLocalData() -> bool override;
 
+    auto filename() const -> const QString& { return m_filename; }
+
    protected:
     virtual InitResult initCache(QNetworkRequest&) { return InitType::Ok; }
     virtual Result<> finalizeCache(QNetworkReply& /*reply*/) { return {}; }

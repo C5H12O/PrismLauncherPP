@@ -184,7 +184,9 @@ TranslationsModel::TranslationsModel(const QString& path, QObject* parent) : QAb
 {
     d = std::make_unique<Private>();
     d->m_dir.setPath(path);
-    d->m_selectedLanguage = APPLICATION->settings()->get("Language").toString();
+    // 仅提供简体中文，忽略系统语言与历史设置
+    d->m_selectedLanguage = "zh_CN";
+    d->m_noLanguageSet = true;
     FS::ensureFolderPathExists(path);
     reloadLocalFiles();
 
@@ -211,18 +213,14 @@ void TranslationsModel::indexReceived()
     reloadLocalFiles();
 
     if (d->m_noLanguageSet) {
-        auto language = getSystemLocaleName();
-        if (!findLanguageAsOptional(language).has_value()) {
-            language = getSystemLanguage();
-        }
-        selectLanguage(language);
-        APPLICATION->settings()->set("Language", selectedLanguage());
+        // 固定为简体中文，不再跟随系统语言
         d->m_noLanguageSet = false;
+        d->m_selectedLanguage = "zh_CN";
+        APPLICATION->settings()->set("Language", "zh_CN");
     }
 
-    if (selectedLanguage() != g_defaultLangCode) {
-        updateLanguage(selectedLanguage());
-    }
+    updateLanguage("zh_CN");
+    selectLanguage("zh_CN");
 }
 
 namespace {
@@ -298,6 +296,15 @@ void TranslationsModel::reloadLocalFiles()
                 localFound.localFileType = FileType::Po;
                 languages.insert(langCode, localFound);
             }
+        }
+    }
+
+    // 仅保留简体中文
+    for (auto iter = languages.begin(); iter != languages.end();) {
+        if (iter.key() != QStringLiteral("zh_CN")) {
+            iter = languages.erase(iter);
+        } else {
+            ++iter;
         }
     }
 

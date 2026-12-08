@@ -39,6 +39,7 @@
 
 #pragma once
 
+#include <QFile>
 #include <QNetworkReply>
 #include <QTimer>
 #include <QUrl>
@@ -47,8 +48,10 @@
 #include <cstdint>
 #include <expected>
 #include <functional>
+#include <memory>
 #include <utility>
 #include <variant>
+#include <vector>
 
 #include "EnumWrapper.h"
 #include "HeaderProxy.h"
@@ -97,6 +100,7 @@ class Request : public Task {
         MakeEternal = 2,
         AutoRetry = 4,
         AddAPIHeaders = 8,
+        MultiThreaded = 16,
     };
     Q_DECLARE_FLAGS(Options, Option)
 
@@ -139,6 +143,7 @@ class Request : public Task {
     void addHeaderProxy(std::unique_ptr<Net::HeaderProxy> proxy) { m_headerProxies.push_back(std::move(proxy)); }
     void setSink(std::unique_ptr<Sink> sink) { m_sink = std::move(sink); }
     void setLogCat(LogCatFunc logCat) { m_logCat = logCat; }
+    void setOption(Option opt, bool enabled = true) { m_options.setFlag(opt, enabled); }
 
     // automatically handle HTTP 429 Too Many Requests errors and retry
     void enableAutoRetry(bool enable);
@@ -194,6 +199,25 @@ class Request : public Task {
 
     HttpMethod m_httpMethod = HttpMethod::Get;
     PostData m_postData;
+
+    // 单文件分段（多连接）下载
+    struct Segment {
+        QNetworkReply* reply = nullptr;
+        std::unique_ptr<QFile> file;
+        qint64 start = 0;
+        qint64 end = 0;
+        qint64 received = 0;
+    };
+    void startSegmentedDownload(const QNetworkRequest& baseRequest);
+    void probeFinished();
+    void segmentReadyRead(int index);
+    void segmentFinished(int index);
+    void finishSegmentedDownload(const QString& error);
+    std::vector<std::unique_ptr<Segment>> m_segments;
+    bool m_segmentedDownload = false;
+    qint64 m_segTotalSize = 0;
+    qint64 m_segReceived = 0;
+    QString m_segTempPath;
 };
 
 }  // namespace Net

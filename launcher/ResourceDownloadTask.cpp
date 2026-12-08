@@ -72,6 +72,9 @@ ResourceDownloadTask::ResourceDownloadTask(ModPlatform::IndexedPack::Ptr pack,
     auto action = Net::ApiRequest::makeFile(
         m_pack_version.downloadUrl, m_pack_model->dir().absoluteFilePath(getFilename()), Net::Request::Option::NoOptions,
         createModrinthMeta(m_pack_model->instance(), std::move(downloadReason), std::move(dependentOn)));
+
+    // 模组 CDN 支持 Range，启用单文件多连接分段下载（服务器不支持时自动退回单连接）
+    action->setOption(Net::Request::Option::MultiThreaded);
     if (!m_pack_version.hashType.isEmpty() && !m_pack_version.hash.isEmpty()) {
         switch (Hashing::algorithmFromString(m_pack_version.hashType)) {
             case Hashing::Algorithm::Md4:

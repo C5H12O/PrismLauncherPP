@@ -23,14 +23,10 @@ const QString s_bmclapiHost = QStringLiteral("bmclapi2.bangbang93.com");
 // Returns the mirrored path for a known host, or a null QString if the host is not mirrored.
 QString mirroredPath(const QString& host, const QString& path)
 {
-    // Mojang: launcher meta / piston meta / piston data / launcher downloads all live at the mirror root
-    if (host == "launchermeta.mojang.com" || host == "launcher.mojang.com" || host == "piston-meta.mojang.com" ||
-        host == "piston-data.mojang.com") {
-        return path;
-    }
+    // 原版（Mojang）资源保持官方源：launcher meta / piston / libraries / assets 一律不镜像
 
-    // Minecraft libraries and the Forge/Fabric/NeoForge/Quilt mavens are merged into the mirror's maven repo
-    if (host == "libraries.minecraft.net" || host == "maven.minecraftforge.net" || host == "maven.fabricmc.net") {
+    // 只镜像 Forge/Fabric/NeoForge/Quilt 的 maven 仓库
+    if (host == "maven.minecraftforge.net" || host == "maven.fabricmc.net") {
         return "/maven" + path;
     }
 
@@ -56,11 +52,6 @@ QString mirroredPath(const QString& host, const QString& path)
 
     if (host == "meta.quiltmc.org") {
         return "/quilt-meta" + path;
-    }
-
-    // Assets objects
-    if (host == "resources.download.minecraft.net") {
-        return "/assets" + path;
     }
 
     return QString();

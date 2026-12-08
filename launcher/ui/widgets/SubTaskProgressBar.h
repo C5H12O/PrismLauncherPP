@@ -21,6 +21,8 @@
 #include <QWidget>
 #include "QObjectPtr.h"
 
+class IdmProgressBar;
+
 namespace Ui {
 class SubTaskProgressBar;
 }
@@ -40,5 +42,13 @@ class SubTaskProgressBar : public QWidget {
     void setDetails(QString details);
 
    private:
+    void updateCellProgress();
+
+   private:
     Ui::SubTaskProgressBar* ui;
+
+    IdmProgressBar* m_cellBar = nullptr;
+    int m_minimum = 0;
+    int m_maximum = 0;
+    int m_value = 0;
 };

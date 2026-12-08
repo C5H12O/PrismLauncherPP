@@ -47,6 +47,9 @@
 
 class Task;
 class SequentialTask;
+class IdmProgressBar;
+class QLabel;
+class QTimer;
 
 namespace Ui {
 class ProgressDialog;
@@ -82,6 +85,7 @@ class ProgressDialog : public QDialog {
 
    private slots:
     void on_skipButton_clicked(bool checked);
+    void updateDownloadSpeed();
 
    protected:
     virtual void keyPressEvent(QKeyEvent* e);
@@ -100,4 +104,13 @@ class ProgressDialog : public QDialog {
 
     bool m_is_multi_step = false;
     QHash<QUuid, SubTaskProgressBar*> taskProgress;
+
+    // 总进度多格条 + 总下载速度
+    IdmProgressBar* m_globalCellBar = nullptr;
+    QLabel* m_speedLabel = nullptr;
+    QTimer* m_speedTimer = nullptr;
+    QHash<QUuid, qint64> m_stepBytes;
+    qint64 m_lastSampleBytes = 0;
+    qint64 m_lastSampleMs = 0;
+    qreal m_downloadSpeed = 0.0;
 };

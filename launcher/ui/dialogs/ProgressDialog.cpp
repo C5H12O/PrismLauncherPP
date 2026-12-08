@@ -38,12 +38,31 @@
 #include "ui_ProgressDialog.h"
 
 #include <QDebug>
+#include <QDateTime>
 #include <QKeyEvent>
+#include <QLabel>
+#include <QStringList>
+#include <QTimer>
 #include <limits>
 
 #include "tasks/Task.h"
 
+#include "ui/widgets/IdmProgressBar.h"
 #include "ui/widgets/SubTaskProgressBar.h"
+
+namespace {
+QString formatSpeed(qreal bytesPerSecond)
+{
+    static const QStringList units = { QStringLiteral("B/s"), QStringLiteral("KB/s"), QStringLiteral("MB/s"),
+                                       QStringLiteral("GB/s") };
+    int unit = 0;
+    while (bytesPerSecond >= 1024.0 && unit < units.size() - 1) {
+        bytesPerSecond /= 1024.0;
+        unit++;
+    }
+    return QStringLiteral("%1 %2").arg(QString::number(bytesPerSecond, 'f', unit == 0 ? 0 : 1), units[unit]);
+}
+}  // namespace
 
 // map a value in a numeric range of an arbitrary type to between 0 and INT_MAX
 // for getting the best precision out of the qt progress bar
@@ -69,9 +88,48 @@ ProgressDialog::ProgressDialog(QWidget* parent) : QDialog(parent), ui(new Ui::Pr
     ui->taskProgressScrollArea->setHidden(true);
     this->setWindowFlags(this->windowFlags() & ~Qt::WindowContextHelpButtonHint);
     setAttribute(Qt::WidgetAttribute::WA_QuitOnClose, true);
+
+    // 总速度标签 + IDM 风格多格总进度条，替换原来的平滑进度条
+    m_speedLabel = new QLabel(this);
+    m_speedLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    m_speedLabel->setText(formatSpeed(0));
+    m_globalCellBar = new IdmProgressBar(this);
+    const int barIndex = ui->verticalLayout->indexOf(ui->globalProgressBar);
+    ui->verticalLayout->insertWidget(barIndex, m_speedLabel);
+    ui->verticalLayout->insertWidget(barIndex + 1, m_globalCellBar);
+    ui->globalProgressBar->hide();
+
+    m_speedTimer = new QTimer(this);
+    m_speedTimer->setInterval(500);
+    connect(m_speedTimer, &QTimer::timeout, this, &ProgressDialog::updateDownloadSpeed);
+
     changeProgress(0, 100);
     updateSize(true);
     hideSkipButton();
+}
+
+void ProgressDialog::updateDownloadSpeed()
+{
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    qint64 totalBytes = 0;
+    for (const auto value : m_stepBytes) {
+        totalBytes += value;
+    }
+
+    if (m_lastSampleMs > 0 && now > m_lastSampleMs) {
+        const qint64 delta = totalBytes - m_lastSampleBytes;
+        const qint64 elapsed = now - m_lastSampleMs;
+        if (delta >= 0) {
+            const qreal instant = qreal(delta) * 1000.0 / qreal(elapsed);
+            m_downloadSpeed = m_downloadSpeed > 0.0 ? (m_downloadSpeed * 0.6 + instant * 0.4) : instant;
+        } else {
+            m_downloadSpeed = 0.0;
+        }
+    }
+
+    m_lastSampleBytes = totalBytes;
+    m_lastSampleMs = now;
+    m_speedLabel->setText(formatSpeed(m_downloadSpeed));
 }
 
 void ProgressDialog::hideSkipButton()
@@ -162,12 +220,21 @@ int ProgressDialog::execWithTask(Task* task)
     this->m_taskConnections.push_back(connect(task, &Task::stepProgress, this, &ProgressDialog::changeStepProgress));
     this->m_taskConnections.push_back(connect(task, &Task::progress, this, &ProgressDialog::changeProgress));
     this->m_taskConnections.push_back(connect(task, &Task::aborted, this, &ProgressDialog::hide));
+    this->m_taskConnections.push_back(connect(task, &Task::aborted, this, [this] { m_speedTimer->stop(); }));
     this->m_taskConnections.push_back(connect(task, &Task::abortStatusChanged, ui->skipButton, &QPushButton::setEnabled));
     this->m_taskConnections.push_back(connect(task, &Task::abortButtonTextChanged, ui->skipButton, &QPushButton::setText));
 
     m_is_multi_step = task->isMultiStep();
     ui->taskProgressScrollArea->setHidden(!m_is_multi_step);
     updateSize();
+
+    // 重置总速度统计
+    m_stepBytes.clear();
+    m_lastSampleBytes = 0;
+    m_lastSampleMs = 0;
+    m_downloadSpeed = 0.0;
+    m_speedLabel->setText(formatSpeed(0));
+    m_speedTimer->start();
 
     // It's a good idea to start the task after we entered the dialog's event loop :^)
     if (!task->isRunning()) {
@@ -214,12 +281,18 @@ void ProgressDialog::onTaskStarted() {}
 
 void ProgressDialog::onTaskFailed([[maybe_unused]] QString failure)
 {
+    m_speedTimer->stop();
+    m_downloadSpeed = 0.0;
+    m_speedLabel->setText(formatSpeed(0));
     reject();
     hide();
 }
 
 void ProgressDialog::onTaskSucceeded()
 {
+    m_speedTimer->stop();
+    m_downloadSpeed = 0.0;
+    m_speedLabel->setText(formatSpeed(0));
     accept();
     hide();
 }
@@ -264,12 +337,22 @@ void ProgressDialog::changeStepProgress(const TaskStepProgress& task_progress)
     task_bar->setStatus(task_progress.status);
     task_bar->setDetails(task_progress.details);
     task_bar->setVisible(!task_progress.isDone());
+
+    // 记录每个子任务已下载字节数，用于计算总速度
+    m_stepBytes[task_progress.uid] = task_progress.current;
 }
 
 void ProgressDialog::changeProgress(qint64 current, qint64 total)
 {
     ui->globalProgressBar->setMaximum(total);
     ui->globalProgressBar->setValue(current);
+
+    if (total > 0) {
+        m_globalCellBar->setIndeterminate(false);
+        m_globalCellBar->setProgress(qreal(current) / qreal(total));
+    } else {
+        m_globalCellBar->setIndeterminate(true);
+    }
 }
 
 void ProgressDialog::keyPressEvent(QKeyEvent* e)

@@ -18,6 +18,7 @@
  */
 
 #include "SubTaskProgressBar.h"
+#include "IdmProgressBar.h"
 #include "ui_SubTaskProgressBar.h"
 
 unique_qobject_ptr<SubTaskProgressBar> SubTaskProgressBar::create(QWidget* parent)
@@ -29,6 +30,13 @@ unique_qobject_ptr<SubTaskProgressBar> SubTaskProgressBar::create(QWidget* paren
 SubTaskProgressBar::SubTaskProgressBar(QWidget* parent) : QWidget(parent), ui(new Ui::SubTaskProgressBar)
 {
     ui->setupUi(this);
+
+    // 用多格进度条替换原生的平滑进度条
+    m_cellBar = new IdmProgressBar(this);
+    const int barIndex = ui->verticalLayout->indexOf(ui->progressBar);
+    ui->verticalLayout->insertWidget(barIndex, m_cellBar);
+    ui->progressBar->hide();
+    m_cellBar->setIndeterminate(true);
 }
 SubTaskProgressBar::~SubTaskProgressBar()
 {
@@ -37,12 +45,24 @@ SubTaskProgressBar::~SubTaskProgressBar()
 
 void SubTaskProgressBar::setRange(int min, int max)
 {
-    ui->progressBar->setRange(min, max);
+    m_minimum = min;
+    m_maximum = max;
+    m_cellBar->setIndeterminate(max <= min);
+    updateCellProgress();
 }
 
 void SubTaskProgressBar::setValue(int value)
 {
-    ui->progressBar->setValue(value);
+    m_value = value;
+    updateCellProgress();
+}
+
+void SubTaskProgressBar::updateCellProgress()
+{
+    if (m_maximum > m_minimum) {
+        const qreal fraction = qreal(m_value - m_minimum) / qreal(m_maximum - m_minimum);
+        m_cellBar->setProgress(fraction);
+    }
 }
 
 void SubTaskProgressBar::setStatus(QString status)

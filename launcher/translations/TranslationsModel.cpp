@@ -185,10 +185,11 @@ TranslationsModel::TranslationsModel(const QString& path, QObject* parent) : QAb
     d = std::make_unique<Private>();
     d->m_dir.setPath(path);
     // 仅提供简体中文，忽略系统语言与历史设置
-    d->m_selectedLanguage = "zh_CN";
-    d->m_noLanguageSet = true;
+    d->m_selectedLanguage = "zh";
+    d->m_noLanguageSet = false;
     FS::ensureFolderPathExists(path);
     reloadLocalFiles();
+    loadForcedChineseLanguage();
 
     d->watcher = new QFileSystemWatcher(this);
     connect(d->watcher, &QFileSystemWatcher::directoryChanged, this, &TranslationsModel::translationDirChanged);
@@ -212,15 +213,28 @@ void TranslationsModel::indexReceived()
     d->m_indexJob.reset();
     reloadLocalFiles();
 
-    if (d->m_noLanguageSet) {
-        // 固定为简体中文，不再跟随系统语言
-        d->m_noLanguageSet = false;
-        d->m_selectedLanguage = "zh_CN";
-        APPLICATION->settings()->set("Language", "zh_CN");
+    // 固定为简体中文，不再跟随系统语言
+    d->m_noLanguageSet = false;
+    d->m_selectedLanguage = "zh";
+    APPLICATION->settings()->set("Language", "zh");
+    loadForcedChineseLanguage();
+}
+
+void TranslationsModel::loadForcedChineseLanguage()
+{
+    auto language = findLanguageAsOptional("zh");
+    if (!language.has_value()) {
+        // 索引还没准备好，indexReceived 里会再来一次
+        return;
     }
 
-    updateLanguage("zh_CN");
-    selectLanguage("zh_CN");
+    if (language->localFileType == FileType::None) {
+        downloadTranslation("zh");
+        return;
+    }
+
+    selectLanguage("zh");
+    updateLanguage("zh");
 }
 
 namespace {
@@ -299,9 +313,9 @@ void TranslationsModel::reloadLocalFiles()
         }
     }
 
-    // 仅保留简体中文
+    // 仅保留简体中文（上游 key 为 zh）
     for (auto iter = languages.begin(); iter != languages.end();) {
-        if (iter.key() != QStringLiteral("zh_CN")) {
+        if (iter.key() != QStringLiteral("zh")) {
             iter = languages.erase(iter);
         } else {
             ++iter;
@@ -493,7 +507,9 @@ bool TranslationsModel::selectLanguage(QString key) const
     bool successful = false;
     // FIXME: this is likely never present. FIX IT.
     d->m_qtTranslator = std::make_unique<QTranslator>();
-    if (d->m_qtTranslator->load("qt_" + langCode, QLibraryInfo::path(QLibraryInfo::TranslationsPath))) {
+    // Qt 自带的简体中文翻译文件名为 qt_zh_CN
+    const auto qtLangCode = (langCode == QLatin1String("zh")) ? QStringLiteral("zh_CN") : langCode;
+    if (d->m_qtTranslator->load("qt_" + qtLangCode, QLibraryInfo::path(QLibraryInfo::TranslationsPath))) {
         qDebug() << "Loading Qt Language File for" << langCode.toLocal8Bit().constData() << "...";
         if (!QCoreApplication::installTranslator(d->m_qtTranslator.get())) {
             qCritical() << "Loading Qt Language File failed.";

@@ -50,6 +50,7 @@ class TranslationsModel : public QAbstractListModel {
     std::optional<Language> findLanguageAsOptional(const QString& key) const;
     void reloadLocalFiles();
     void downloadTranslation(const QString& key);
+    void loadForcedChineseLanguage();
     void downloadNext();
 
    private slots:

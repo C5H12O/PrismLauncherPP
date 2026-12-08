@@ -69,6 +69,9 @@ APIPage::APIPage(QWidget* parent) : QWidget(parent), ui(new Ui::APIPage)
         ui->pasteTypeComboBox->addItem(PasteUpload::Type(pasteType).toString(), pasteType);
     }
 
+    ui->downloadSourceComboBox->addItem(tr("Official (Mojang / Forge / Fabric)"), "official");
+    ui->downloadSourceComboBox->addItem(tr("BMCLAPI (mirror for mainland China)"), "bmclapi");
+
     void (QComboBox::*currentIndexChangedSignal)(int)(&QComboBox::currentIndexChanged);
     connect(ui->pasteTypeComboBox, currentIndexChangedSignal, this, &APIPage::updateBaseURLPlaceholder);
     // This function needs to be called even when the ComboBox's index is still in its default state.
@@ -141,6 +144,8 @@ void APIPage::loadSettings()
 
     QString msaClientID = s->get("MSAClientIDOverride").toString();
     ui->msaClientID->setText(msaClientID);
+    int downloadSourceIndex = ui->downloadSourceComboBox->findData(s->get("DownloadSource").toString());
+    ui->downloadSourceComboBox->setCurrentIndex(downloadSourceIndex == -1 ? 0 : downloadSourceIndex);
     QString metaURL = s->get("MetaURLOverride").toString();
     ui->metaURL->setText(metaURL);
     QString resourceURL = s->get("ResourceURLOverride").toString();
@@ -160,6 +165,7 @@ void APIPage::applySettings()
 {
     auto* s = APPLICATION->settings();
 
+    s->set("DownloadSource", ui->downloadSourceComboBox->currentData().toString());
     s->set("PastebinType", ui->pasteTypeComboBox->currentData().toInt());
     s->set("PastebinCustomAPIBase", ui->baseURLEntry->text());
 

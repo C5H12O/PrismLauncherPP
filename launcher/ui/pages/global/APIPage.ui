@@ -39,6 +39,51 @@
       </property>
       <layout class="QVBoxLayout" name="verticalLayout">
        <item>
+        <widget class="QGroupBox" name="groupBox_download">
+         <property name="title">
+          <string>Download &amp;Source</string>
+         </property>
+         <layout class="QVBoxLayout" name="verticalLayout_download">
+          <item>
+           <widget class="QLabel" name="downloadSourceLabel">
+            <property name="text">
+             <string>Choose where Minecraft libraries, assets and mod loader (Forge / NeoForge / Fabric / Quilt) files are downloaded from.</string>
+            </property>
+            <property name="wordWrap">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QComboBox" name="downloadSourceComboBox">
+            <property name="sizePolicy">
+             <sizepolicy hsizetype="Maximum" vsizetype="Fixed">
+              <horstretch>0</horstretch>
+              <verstretch>0</verstretch>
+             </sizepolicy>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QLabel" name="downloadSourceNote">
+            <property name="text">
+             <string>The BMCLAPI mirror is provided by &lt;a href="https://bmclapi2.bangbang93.com"&gt;bmclapi2.bangbang93.com&lt;/a&gt;. Only files downloaded by the launcher itself are affected; mods downloaded from Modrinth / CurseForge keep their original URLs.</string>
+            </property>
+            <property name="textFormat">
+             <enum>Qt::RichText</enum>
+            </property>
+            <property name="wordWrap">
+             <bool>true</bool>
+            </property>
+            <property name="openExternalLinks">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </widget>
+       </item>
+       <item>
         <widget class="QGroupBox" name="groupBox_paste">
          <property name="title">
           <string>&amp;Pastebin Service</string>

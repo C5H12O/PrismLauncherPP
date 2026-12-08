@@ -56,6 +56,7 @@
 #include "Application.h"
 #include "net/ApiHeaderProxy.h"
 #include "net/ChecksumValidator.h"
+#include "net/DownloadMirror.h"
 #include "net/MetaCacheSink.h"
 #include "settings/SettingsObject.h"
 #else
@@ -120,6 +121,12 @@ void Request::addValidator(Validator* v)
 
 void Request::executeTask()
 {
+#ifdef LAUNCHER_APPLICATION
+    if (APPLICATION->settings()->get("DownloadSource").toString() == "bmclapi") {
+        m_url = Net::Mirror::toBmclapi(m_url);
+    }
+#endif
+
     setStatus(tr("Requesting %1").arg(StringUtils::truncateUrlHumanFriendly(m_url, 80)));
 
     if (m_network == nullptr) {

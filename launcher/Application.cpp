@@ -890,6 +890,9 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
             resetIfInvalid(m_settings->registerSetting("LegacyFMLLibsURLOverride", "").get());
         }
 
+        // Download source: "official" or "bmclapi" (mirror for mainland China)
+        m_settings->registerSetting("DownloadSource", "official");
+
         m_settings->registerSetting("CloseAfterLaunch", false);
         m_settings->registerSetting("QuitAfterGameStop", false);
 

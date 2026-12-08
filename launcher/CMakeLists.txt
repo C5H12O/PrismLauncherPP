@@ -109,6 +109,8 @@ set(NET_SOURCES
     net/ByteArraySink.h
     net/ChecksumValidator.h
     net/DummySink.h
+    net/DownloadMirror.cpp
+    net/DownloadMirror.h
     net/FileSink.cpp
     net/FileSink.h
     net/HttpMetaCache.cpp

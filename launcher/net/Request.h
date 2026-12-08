@@ -134,7 +134,7 @@ class Request : public Task {
     static auto makeCustomRequest(const Spec& spec) -> Request::Ptr;
 
    public:
-    ~Request() override = default;
+    ~Request() override;
     void addValidator(Validator* v);
     auto abort() -> bool override;
     auto canAbort() const -> bool override { return true; }
@@ -216,6 +216,7 @@ class Request : public Task {
     std::vector<std::unique_ptr<Segment>> m_segments;
     QNetworkRequest m_segBaseRequest;
     bool m_segmentedDownload = false;
+    bool m_segFinishing = false;
     qint64 m_segTotalSize = 0;
     qint64 m_segReceived = 0;
     QString m_segTempPath;

@@ -288,6 +288,20 @@ void Request::downloadError(QNetworkReply::NetworkError error)
     }
 }
 
+Request::~Request()
+{
+    // 分段下载的回调都绑在 this 上，析构前先断开并释放 reply
+    for (auto& segment : m_segments) {
+        if (segment->reply != nullptr) {
+            auto* reply = segment->reply;
+            segment->reply = nullptr;
+            reply->disconnect(this);
+            reply->abort();
+            reply->deleteLater();
+        }
+    }
+}
+
 void Request::sslErrors(const QList<QSslError>& errors)
 {
     int i = 1;
@@ -558,7 +572,13 @@ void Request::probeFinished()
 
     int segments = 8;
 #ifdef LAUNCHER_APPLICATION
-    const auto configured = APPLICATION->settings()->get("DownloadThreads").toInt();
+    const int configured = APPLICATION->settings()->get("DownloadThreads").toInt();
+    if (configured == 1) {
+        // 设为 1 表示禁用分段下载，回到普通单连接
+        m_options.setFlag(Option::MultiThreaded, false);
+        executeTask();
+        return;
+    }
     if (configured > 0) {
         segments = configured;
     }
@@ -596,11 +616,14 @@ void Request::probeFinished()
 
 void Request::segmentReadyRead(int index)
 {
+    if (m_segFinishing || !m_segmentedDownload) {
+        return;
+    }
     if (index < 0 || index >= static_cast<int>(m_segments.size())) {
         return;
     }
     auto& segment = *m_segments[static_cast<size_t>(index)];
-    if (segment.reply == nullptr) {
+    if (segment.reply == nullptr || !segment.reply->isOpen()) {
         return;
     }
 
@@ -620,23 +643,43 @@ void Request::segmentReadyRead(int index)
 
 void Request::segmentFinished(int index)
 {
+    if (m_segFinishing || !m_segmentedDownload) {
+        return;
+    }
     if (index < 0 || index >= static_cast<int>(m_segments.size())) {
         return;
     }
     auto& segment = *m_segments[static_cast<size_t>(index)];
-    if (segment.reply == nullptr) {
+    auto* reply = segment.reply;
+    if (reply == nullptr) {
         return;
     }
+    // 先置空，避免下面的 abort/finish 触发重入时重复处理同一个 reply
+    segment.reply = nullptr;
 
-    segmentReadyRead(index);
+    if (reply->isOpen()) {
+        const auto data = reply->readAll();
+        if (!data.isEmpty()) {
+            if (segment.file->write(data) != data.size()) {
+                segment.file->close();
+                reply->disconnect(this);
+                reply->deleteLater();
+                finishSegmentedDownload(tr("Failed to write the downloaded data to disk"));
+                return;
+            }
+            segment.received += data.size();
+            m_segReceived += data.size();
+            setProgress(m_segReceived, m_segTotalSize);
+        }
+    }
 
-    const int status = segment.reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    const auto networkError = segment.reply->error();
+    const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    const auto networkError = reply->error();
 
     segment.file->flush();
     segment.file->close();
-    segment.reply->deleteLater();
-    segment.reply = nullptr;
+    reply->disconnect(this);
+    reply->deleteLater();
 
     if (networkError != QNetworkReply::NoError || status != 206) {
         finishSegmentedDownload(tr("Segment %1 failed (HTTP %2)").arg(index + 1).arg(status));
@@ -656,11 +699,19 @@ void Request::segmentFinished(int index)
 
 void Request::finishSegmentedDownload(const QString& error)
 {
+    if (m_segFinishing) {
+        return;
+    }
+    m_segFinishing = true;
+
     for (auto& segment : m_segments) {
         if (segment->reply != nullptr) {
-            segment->reply->abort();
-            segment->reply->deleteLater();
+            auto* reply = segment->reply;
+            // 先置空并断开，abort() 会同步触发 finished，避免回调重入
             segment->reply = nullptr;
+            reply->disconnect(this);
+            reply->abort();
+            reply->deleteLater();
         }
         if (segment->file && segment->file->isOpen()) {
             segment->file->close();
@@ -677,11 +728,13 @@ void Request::finishSegmentedDownload(const QString& error)
         if (!targetPath.isEmpty()) {
             QFile::remove(targetPath);
             if (QFile::rename(m_segTempPath, targetPath)) {
+                m_segFinishing = false;
                 emitSucceeded();
                 return;
             }
         }
         QFile::remove(m_segTempPath);
+        m_segFinishing = false;
         emitFailed(tr("Failed to move the downloaded file into place"));
         return;
     }
@@ -691,6 +744,7 @@ void Request::finishSegmentedDownload(const QString& error)
         QFile::remove(m_segTempPath);
     }
 
+    m_segFinishing = false;
     if (aborted) {
         emitAborted();
         return;

@@ -1,0 +1,62 @@
+name: Build Windows MSVC
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  push:
+    branches:
+      - develop
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (Windows-MSVC)
+
+    runs-on: windows-2022
+
+    env:
+      ARTIFACT_NAME: Windows-MSVC
+      BUILD_PLATFORM: official
+      BUILD_TYPE: Release
+      CMAKE_PRESET: ci
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          submodules: true
+
+      - name: Setup dependencies
+        id: setup-dependencies
+        uses: $/.github/actions/setup-dependencies
+        with:
+          build-type: ${{ env.BUILD_TYPE }}
+          artifact-name: ${{ env.ARTIFACT_NAME }}
+          vcvars-arch: amd64
+          qt-version: 6.11.2
+
+      - name: Configure project
+        shell: bash
+        run: |
+          cmake --preset "$CMAKE_PRESET" -D VCPKG_HOST_TRIPLET="$VCPKG_TRIPLET" -D VCPKG_TARGET_TRIPLET="$VCPKG_TRIPLET"
+
+      - name: Run build
+        shell: bash
+        run: |
+          cmake --build --preset "$CMAKE_PRESET" --config "$BUILD_TYPE"
+
+      - name: Install
+        shell: pwsh
+        run: |
+          cmake --install build --config $env:BUILD_TYPE
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: PrismLauncher-Windows-MSVC-${{ github.sha }}
+          path: install/**

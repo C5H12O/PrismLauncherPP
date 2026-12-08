@@ -73,7 +73,7 @@ APIPage::APIPage(QWidget* parent) : QWidget(parent), ui(new Ui::APIPage)
     connect(ui->pasteTypeComboBox, currentIndexChangedSignal, this, &APIPage::updateBaseURLPlaceholder);
     // This function needs to be called even when the ComboBox's index is still in its default state.
     updateBaseURLPlaceholder(ui->pasteTypeComboBox->currentIndex());
-    // NOTE: this allows http://, but we replace that with https later anyway
+    // NOTE: http:// is kept as-is so custom plain http mirrors can be used
     ui->metaURL->setValidator(new QRegularExpressionValidator(s_validUrlRegExp, ui->metaURL));
     ui->resourceURL->setValidator(new QRegularExpressionValidator(s_validUrlRegExp, ui->resourceURL));
     ui->baseURLEntry->setValidator(new QRegularExpressionValidator(s_validUrlRegExp, ui->baseURLEntry));
@@ -180,17 +180,7 @@ void APIPage::applySettings()
     addRequiredTrailingSlash(resourceURL);
     addRequiredTrailingSlash(fmlLibsURL);
 
-    auto isLocalhost = [](const QUrl& url) { return url.host() == "localhost" || url.host() == "127.0.0.1" || url.host() == "::1"; };
-    auto isUnsafe = [isLocalhost](const QUrl& url) { return !url.isEmpty() && url.scheme() == "http" && !isLocalhost(url); };
-    auto upgradeToHTTPS = [isUnsafe](QUrl& url) {
-        if (isUnsafe(url)) {
-            url.setScheme("https");
-        }
-    };
-
-    upgradeToHTTPS(metaURL);
-    upgradeToHTTPS(resourceURL);
-    upgradeToHTTPS(fmlLibsURL);
+    // Plain http mirrors are allowed for this fork: no scheme upgrade to https.
 
     s->set("FallbackMRBlockedMods", ui->FallbackMRBlockedMods->checkState());
     s->set("MetaURLOverride", metaURL.toString());

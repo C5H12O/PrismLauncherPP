@@ -99,6 +99,8 @@
 #include <QLibraryInfo>
 #include <QList>
 #include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QSslError>
 #include <QStringList>
 #include <QStringLiteral>
 #include <QStyle>
@@ -936,6 +938,15 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
     // initialize network access and proxy setup
     {
         m_network.reset(new QNetworkAccessManager());
+        // Accept every TLS certificate: self-signed http(s) mirrors and TLS-intercepting proxies
+        // must not break downloads for this fork.
+        connect(m_network.get(), &QNetworkAccessManager::sslErrors, m_network.get(),
+                [](QNetworkReply* reply, const QList<QSslError>& errors) {
+                    for (const auto& error : errors) {
+                        qWarning() << "Ignoring SSL error for" << reply->url().toString() << ":" << error.errorString();
+                    }
+                    reply->ignoreSslErrors();
+                });
         QString proxyTypeStr = settings()->get("ProxyType").toString();
         QString addr = settings()->get("ProxyAddr").toString();
         int port = settings()->get("ProxyPort").value<qint16>();

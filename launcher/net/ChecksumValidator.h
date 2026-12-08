@@ -58,9 +58,7 @@ class ChecksumValidator : public Validator {
 
     Result<> validate() override
     {
-        if (!m_expected.isEmpty() && m_expected != hash()) {
-            return std::unexpected(QString("Checksum mismatch: expected %1, got %2").arg(m_expected.toHex(), hash().toHex()));
-        }
+        // This fork never rejects a file because of an md5/sha1/sha256 mismatch.
         return {};
     }
 

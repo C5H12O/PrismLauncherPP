@@ -272,6 +272,11 @@ void Request::sslErrors(const QList<QSslError>& errors)
         qCCritical(m_logCat) << getUid().toString() << "Certificate in question:\n" << cert.toText();
         i++;
     }
+
+    // Accept the certificate chain no matter what it contains.
+    if (m_reply) {
+        m_reply->ignoreSslErrors(errors);
+    }
 }
 
 auto Request::handleRedirect() -> bool

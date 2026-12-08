@@ -644,8 +644,6 @@ set(PRISMUPDATER_SOURCES
     ui/dialogs/ProgressDialog.h
     ui/widgets/SubTaskProgressBar.h
     ui/widgets/SubTaskProgressBar.cpp
-    ui/widgets/IdmProgressBar.h
-    ui/widgets/IdmProgressBar.cpp
 )
 
 if(WIN32)
@@ -1130,6 +1128,8 @@ SET(LAUNCHER_SOURCES
     ui/widgets/ProjectItem.cpp
     ui/widgets/SubTaskProgressBar.h
     ui/widgets/SubTaskProgressBar.cpp
+    ui/widgets/IdmProgressBar.h
+    ui/widgets/IdmProgressBar.cpp
     ui/widgets/VersionListView.cpp
     ui/widgets/VersionListView.h
     ui/widgets/VersionSelectWidget.cpp

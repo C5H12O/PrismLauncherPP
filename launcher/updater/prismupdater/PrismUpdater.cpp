@@ -695,7 +695,6 @@ QList<GitHubReleaseAsset> PrismUpdaterApp::validReleaseArtifacts(const GitHubRel
         auto [platform, platformQtVer] = StringUtils::splitFirst(BuildConfig.BUILD_ARTIFACT.toLower(), "-qt");
         auto systemIsArm = QSysInfo::buildCpuArchitecture().contains("arm64");
         auto assetIsArm = assetName.contains("arm64");
-        auto assetIsArchive = assetName.endsWith(".zip") || assetName.endsWith(".tar.gz");
 
         bool forPlatform = !platform.isEmpty() && assetName.contains(platform);
         if (!forPlatform) {
@@ -710,10 +709,8 @@ QList<GitHubReleaseAsset> PrismUpdaterApp::validReleaseArtifacts(const GitHubRel
             qDebug() << "Rejecting" << asset.name << "because architecture does not match";
             forPlatform = false;
         }
-        if (forPlatform && platform.contains("windows") && !m_isPortable && assetIsArchive) {
-            qDebug() << "Rejecting" << asset.name << "because it is not an installer";
-            forPlatform = false;
-        }
+        // 注意：这里不再要求 Windows 非便携安装必须使用 Setup 安装程序。
+        // 本项目只发布 zip 产物，而 unpackAndInstall() 对任意安装的 .zip 都能直接解包覆盖。
 
         static const QRegularExpression s_qtPattern("-qt(\\d+)");
         auto qtMatch = s_qtPattern.match(assetName);

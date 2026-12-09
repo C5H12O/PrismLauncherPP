@@ -91,7 +91,7 @@ auto logCatForMethod(HttpMethod method) -> Request::LogCatFunc
 bool isModCdnHost(const QString& host)
 {
     return host == "cdn.modrinth.com" || host == "cdn-raw.modrinth.com" || host == "edge.forgecdn.net" ||
-           host == "mediafilez.forgecdn.net" || host == "media.forgecdn.net";
+           host == "mediafilez.forgecdn.net" || host == "media.forgecdn.net" || host == "mod.mcimirror.top";
 }
 
 constexpr qint64 kMinSegmentedSize = 512 * 1024;   // 小于 512 KiB 的文件没必要分段
@@ -134,8 +134,11 @@ void Request::addValidator(Validator* v)
 void Request::executeTask()
 {
 #ifdef LAUNCHER_APPLICATION
-    if (APPLICATION->settings()->get("DownloadSource").toString() == "bmclapi") {
+    const auto downloadSource = APPLICATION->settings()->get("DownloadSource").toString();
+    if (downloadSource == "bmclapi") {
         m_url = Net::Mirror::toBmclapi(m_url);
+    } else if (downloadSource == "mcimirror") {
+        m_url = Net::Mirror::toMcim(m_url);
     }
 #endif
 

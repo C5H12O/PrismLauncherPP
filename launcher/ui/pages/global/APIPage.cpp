@@ -71,6 +71,7 @@ APIPage::APIPage(QWidget* parent) : QWidget(parent), ui(new Ui::APIPage)
 
     ui->downloadSourceComboBox->addItem(tr("Official (Mojang / Forge / Fabric)"), "official");
     ui->downloadSourceComboBox->addItem(tr("BMCLAPI (mirror for mainland China)"), "bmclapi");
+    ui->downloadSourceComboBox->addItem(tr("MCIM (Modrinth / CurseForge mirror, mcimirror.top)"), "mcimirror");
 
     void (QComboBox::*currentIndexChangedSignal)(int)(&QComboBox::currentIndexChanged);
     connect(ui->pasteTypeComboBox, currentIndexChangedSignal, this, &APIPage::updateBaseURLPlaceholder);

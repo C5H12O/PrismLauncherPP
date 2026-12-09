@@ -184,7 +184,9 @@ void Request::executeTask()
     }
 
 #ifdef LAUNCHER_APPLICATION
-    request.setTransferTimeout(APPLICATION->settings()->get("RequestTimeout").toInt() * 1000);
+    // RequestTimeout 单位为秒；0（或负数）表示不限制超时，即真正的无限等待
+    const int timeoutSeconds = APPLICATION->settings()->get("RequestTimeout").toInt();
+    request.setTransferTimeout(timeoutSeconds > 0 ? timeoutSeconds * 1000 : 0);
 #else
     request.setTransferTimeout();
 #endif

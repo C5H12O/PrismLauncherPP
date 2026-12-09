@@ -716,8 +716,17 @@
               <height>0</height>
              </size>
             </property>
+            <property name="toolTip">
+             <string>Set to 0 to disable the timeout and wait indefinitely.</string>
+            </property>
+            <property name="specialValueText">
+             <string>No limit</string>
+            </property>
             <property name="suffix">
              <string>s</string>
+            </property>
+            <property name="minimum">
+             <number>0</number>
             </property>
            </widget>
           </item>

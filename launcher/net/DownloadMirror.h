@@ -24,9 +24,5 @@ namespace Mirror {
 /// Rewrite a Mojang / Forge / Fabric / NeoForge / Quilt download URL to its BMCLAPI equivalent.
 /// URLs that BMCLAPI does not mirror are returned unchanged.
 QUrl toBmclapi(const QUrl& url);
-
-/// Rewrite a Modrinth / CurseForge URL to its MCIM (mcimirror.top) equivalent.
-/// URLs that MCIM does not mirror are returned unchanged.
-QUrl toMcim(const QUrl& url);
 }  // namespace Mirror
 }  // namespace Net

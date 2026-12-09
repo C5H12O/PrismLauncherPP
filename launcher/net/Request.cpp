@@ -138,7 +138,13 @@ void Request::executeTask()
     if (downloadSource == "bmclapi") {
         m_url = Net::Mirror::toBmclapi(m_url);
     } else if (downloadSource == "mcimirror") {
-        m_url = Net::Mirror::toMcim(m_url);
+        const QUrl mirrored = Net::Mirror::toMcim(m_url);
+        if (mirrored != m_url) {
+            if (m_mcimOriginalUrl.isEmpty()) {
+                m_mcimOriginalUrl = m_url;
+            }
+            m_url = mirrored;
+        }
     }
 #endif
 
@@ -247,6 +253,23 @@ void Request::onProgress(qint64 bytesReceived, qint64 bytesTotal)
 
 void Request::downloadError(QNetworkReply::NetworkError error)
 {
+    // 镜像源不一定收录所有文件，失败时回退到官方源重试一次
+    if (!m_mcimOriginalUrl.isEmpty() && error != QNetworkReply::OperationCanceledError) {
+        qCWarning(m_logCat) << getUid().toString() << "Mirror failed, falling back to" << m_mcimOriginalUrl.toString();
+        m_url = m_mcimOriginalUrl;
+        m_mcimOriginalUrl = {};
+        m_retryCount = 0;
+        m_redirectCount = 0;
+        if (m_reply) {
+            m_reply->disconnect(this);
+            m_reply->abort();
+            m_reply->deleteLater();
+            m_reply.reset();
+        }
+        QTimer::singleShot(0, this, &Request::executeTask);
+        return;
+    }
+
     if (error == QNetworkReply::OperationCanceledError) {
         qCCritical(m_logCat) << getUid().toString() << "Aborted" << m_url.toString();
         m_state = State::Failed;

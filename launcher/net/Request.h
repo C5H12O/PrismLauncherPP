@@ -190,6 +190,9 @@ class Request : public Task {
 
     /// source URL
     QUrl m_url;
+
+    /// MCIM 镜像请求失败时用于回退到官方源的原始地址（为空表示无需回退）
+    QUrl m_mcimOriginalUrl;
     std::vector<std::unique_ptr<Net::HeaderProxy>> m_headerProxies;
 
     int m_retryCount = 0;

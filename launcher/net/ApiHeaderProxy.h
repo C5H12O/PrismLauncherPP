@@ -66,11 +66,17 @@ class ApiHeaderProxy : public HeaderProxy {
     {
         QList<HeaderPair> hdrs;
         const auto host = request.url().host();
+        const auto path = request.url().path();
+        // MCIM 镜像会把 CurseForge / Modrinth 的接口挂在子路径下，鉴权头要照旧带上
+        const bool isMirrorCurseforge = host == "mod.mcimirror.top" && path.startsWith("/curseforge");
+        const bool isMirrorModrinth = host == "mod.mcimirror.top" && path.startsWith("/modrinth");
 
         if (APPLICATION->capabilities() & Application::SupportsFlame &&
-            (host == QUrl(BuildConfig.FLAME_BASE_URL).host() || host == BuildConfig.FLAME_DOWNLOAD_HOST)) {
+            (host == QUrl(BuildConfig.FLAME_BASE_URL).host() || host == BuildConfig.FLAME_DOWNLOAD_HOST ||
+             isMirrorCurseforge)) {
             hdrs.append({ .headerName = "x-api-key", .headerValue = APPLICATION->getFlameAPIKey().toUtf8() });
-        } else if (host == QUrl(BuildConfig.MODRINTH_PROD_URL).host() || host == QUrl(BuildConfig.MODRINTH_STAGING_URL).host()) {
+        } else if (host == QUrl(BuildConfig.MODRINTH_PROD_URL).host() || host == QUrl(BuildConfig.MODRINTH_STAGING_URL).host() ||
+                   isMirrorModrinth) {
             QString token = APPLICATION->getModrinthAPIToken();
             if (!token.isNull()) {
                 hdrs.append({ .headerName = "Authorization", .headerValue = token.toUtf8() });

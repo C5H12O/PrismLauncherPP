@@ -137,7 +137,7 @@ void Request::executeTask()
     const auto downloadSource = APPLICATION->settings()->get("DownloadSource").toString();
     if (downloadSource == "bmclapi") {
         m_url = Net::Mirror::toBmclapi(m_url);
-    } else if (downloadSource == "mcimirror") {
+    } else if (downloadSource == "mcimirror" && !m_mirrorFallbackUsed) {
         const QUrl mirrored = Net::Mirror::toMcim(m_url);
         if (mirrored != m_url) {
             if (m_mcimOriginalUrl.isEmpty()) {
@@ -258,6 +258,7 @@ void Request::downloadError(QNetworkReply::NetworkError error)
         qCWarning(m_logCat) << getUid().toString() << "Mirror failed, falling back to" << m_mcimOriginalUrl.toString();
         m_url = m_mcimOriginalUrl;
         m_mcimOriginalUrl = {};
+        m_mirrorFallbackUsed = true;
         m_retryCount = 0;
         m_redirectCount = 0;
         if (m_reply) {

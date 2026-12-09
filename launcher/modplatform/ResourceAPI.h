@@ -57,7 +57,7 @@
 /* Simple class with a common interface for interacting with APIs */
 class ResourceAPI {
    public:
-    static constexpr int SearchPageSize = 25;
+    static constexpr int SearchPageSize = 40;
 
     struct SortingMethod {
         // The index of the sorting method. Used to allow for arbitrary ordering in the list of methods.

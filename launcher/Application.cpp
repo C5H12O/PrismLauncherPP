@@ -659,6 +659,10 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         m_settings->registerSetting("NumberOfConcurrentDownloads", 6);
         m_settings->registerSetting("NetworkRetryLimit", 2);
         m_settings->registerSetting("RequestTimeout", 15);
+        // 模组 API 走 MCIM 镜像（失败自动回退官方源）
+        m_settings->registerSetting("ModMirror", true);
+        // 单个文件的分段下载连接数，1 表示禁用多连接
+        m_settings->registerSetting("DownloadThreads", 8);
 
         QString defaultMonospace;
         int defaultSize = 11;

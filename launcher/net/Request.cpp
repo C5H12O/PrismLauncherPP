@@ -41,11 +41,13 @@
 
 #include <QDateTime>
 #include <QFileInfo>
+#include <QHash>
 #include <QHttpMultiPart>
 #include <QIODevice>
 #include <QLocale>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
+#include <QSet>
 #include <QUrl>
 #include <algorithm>
 #include <cstdint>
@@ -97,6 +99,47 @@ bool isModCdnHost(const QString& host)
 constexpr qint64 kMinSegmentedSize = 512 * 1024;   // 小于 512 KiB 的文件没必要分段
 constexpr qint64 kMinSegmentSize = 128 * 1024;     // 每段至少 128 KiB
 constexpr int kMaxSegments = 16;
+
+// ---- 模组 API 镜像（MCIM）健康状态 ----
+// 镜像不可用时，避免每个请求都先撞一次镜像；失败到一定次数后短暂熔断，回到官方源。
+#ifdef LAUNCHER_APPLICATION
+QSet<QString> s_mcimMissingUrls;            // 镜像明确返回 404/403 的官方 URL
+QHash<QString, int> s_mcimHostFailures;     // 官方主机 -> 连续失败次数
+QHash<QString, qint64> s_mcimHostDownUntil; // 官方主机 -> 熔断解除时间（毫秒时间戳）
+
+constexpr int kMcimFailuresBeforeCooldown = 3;
+constexpr qint64 kMcimCooldownMs = 5 * 60 * 1000;
+
+bool mcimHostUsable(const QString& host)
+{
+    return s_mcimHostDownUntil.value(host, 0) <= QDateTime::currentMSecsSinceEpoch();
+}
+
+void noteMcimFailure(const QUrl& officialUrl, int status)
+{
+    // 404/403 说明镜像没有这个资源，只记住这一条 URL，不影响同主机的其他请求
+    if (status == 404 || status == 403) {
+        s_mcimMissingUrls.insert(officialUrl.toString());
+        return;
+    }
+
+    const auto host = officialUrl.host().toLower();
+    const int failures = s_mcimHostFailures.value(host) + 1;
+    if (failures >= kMcimFailuresBeforeCooldown) {
+        s_mcimHostFailures[host] = 0;
+        s_mcimHostDownUntil[host] = QDateTime::currentMSecsSinceEpoch() + kMcimCooldownMs;
+    } else {
+        s_mcimHostFailures[host] = failures;
+    }
+}
+
+void noteMcimSuccess(const QUrl& officialUrl)
+{
+    const auto host = officialUrl.host().toLower();
+    s_mcimHostFailures.remove(host);
+    s_mcimHostDownUntil.remove(host);
+}
+#endif
 }  // namespace
 
 Request::Request() : Request(Spec{}) {}
@@ -137,6 +180,21 @@ void Request::executeTask()
     const auto downloadSource = APPLICATION->settings()->get("DownloadSource").toString();
     if (downloadSource == "bmclapi") {
         m_url = Net::Mirror::toBmclapi(m_url);
+    }
+
+    // 模组 API（Modrinth / CurseForge）优先走 MCIM 镜像，失败时自动回退官方源
+    if (!m_mirrorDecided) {
+        m_mirrorDecided = true;
+        m_officialUrl = m_url;
+        const bool mirrorEnabled = APPLICATION->settings()->get("ModMirror").toBool();
+        if (mirrorEnabled && !s_mcimMissingUrls.contains(m_officialUrl.toString()) &&
+            mcimHostUsable(m_officialUrl.host().toLower())) {
+            const auto mirrored = Net::Mirror::toMcimApi(m_officialUrl);
+            if (mirrored != m_officialUrl) {
+                m_url = mirrored;
+                m_usingMcim = true;
+            }
+        }
     }
 #endif
 
@@ -291,6 +349,41 @@ void Request::downloadError(QNetworkReply::NetworkError error)
     }
 }
 
+bool Request::tryFallbackToOfficial()
+{
+#ifdef LAUNCHER_APPLICATION
+    if (!m_usingMcim || m_mcimFallbackTried || getState() == Task::State::AbortedByUser) {
+        return false;
+    }
+
+    m_mcimFallbackTried = true;
+    m_usingMcim = false;
+    noteMcimFailure(m_officialUrl, replyStatusCode());
+
+    qCWarning(m_logCat) << getUid().toString() << "Mod mirror failed (HTTP" << replyStatusCode() << "), falling back to"
+                        << m_officialUrl.toString();
+
+    m_url = m_officialUrl;
+    m_retryCount = 0;
+    m_redirectCount = 0;
+    m_errorResponse.clear();
+    m_state = State::Running;
+
+    if (m_reply) {
+        // 当前可能就在这个 reply 的 finished 槽里，只能 disconnect + deleteLater，不能直接 delete
+        auto* reply = m_reply.release();
+        reply->disconnect(this);
+        reply->deleteLater();
+    }
+    m_sink->abort();
+
+    executeTask();
+    return true;
+#else
+    return false;
+#endif
+}
+
 Request::~Request()
 {
     // 分段下载的回调都绑在 this 上，析构前先断开并释放 reply
@@ -414,6 +507,11 @@ void Request::downloadFinished()
         return;
     }
 
+    // 镜像源请求失败时，回退官方源重试一次（避免镜像缺失资源导致整个请求失败）
+    if (m_state == State::Failed && tryFallbackToOfficial()) {
+        return;
+    }
+
     // if the download failed before this point ...
     if (m_state == State::Succeeded)  // pretend to succeed so we continue processing :)
     {
@@ -462,6 +560,11 @@ void Request::downloadFinished()
     }
 
     qCDebug(m_logCat) << getUid().toString() << "Request succeeded:" << m_url.toString();
+#ifdef LAUNCHER_APPLICATION
+    if (m_usingMcim) {
+        noteMcimSuccess(m_officialUrl);
+    }
+#endif
     emitSucceeded();
 }
 

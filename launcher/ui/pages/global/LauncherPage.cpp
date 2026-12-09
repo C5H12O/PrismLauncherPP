@@ -240,6 +240,8 @@ void LauncherPage::applySettings()
     s->set("NumberOfConcurrentDownloads", ui->numberOfConcurrentDownloadsSpinBox->value());
     s->set("NetworkRetryLimit", ui->networkRetryLimitSpinBox->value());
     s->set("RequestTimeout", ui->timeoutSecondsSpinBox->value());
+    s->set("DownloadThreads", ui->downloadThreadsSpinBox->value());
+    s->set("ModMirror", ui->modMirrorCheckBox->isChecked());
 
     // Console settings
     s->set("ConsoleMaxLines", ui->lineLimitSpinBox->value());
@@ -324,6 +326,8 @@ void LauncherPage::loadSettings()
     ui->numberOfConcurrentDownloadsSpinBox->setValue(s->get("NumberOfConcurrentDownloads").toInt());
     ui->networkRetryLimitSpinBox->setValue(s->get("NetworkRetryLimit").toInt());
     ui->timeoutSecondsSpinBox->setValue(s->get("RequestTimeout").toInt());
+    ui->downloadThreadsSpinBox->setValue(s->get("DownloadThreads").toInt());
+    ui->modMirrorCheckBox->setChecked(s->get("ModMirror").toBool());
 
     // Console settings
     ui->lineLimitSpinBox->setValue(s->get("ConsoleMaxLines").toInt());

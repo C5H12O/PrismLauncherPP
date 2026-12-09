@@ -19,6 +19,7 @@
 
 namespace {
 const QString s_bmclapiHost = QStringLiteral("bmclapi2.bangbang93.com");
+const QString s_mcimHost = QStringLiteral("mod.mcimirror.top");
 
 // Returns the mirrored path for a known host, or a null QString if the host is not mirrored.
 QString mirroredPath(const QString& host, const QString& path)
@@ -57,6 +58,32 @@ QString mirroredPath(const QString& host, const QString& path)
     return QString();
 }
 }  // namespace
+
+QUrl Net::Mirror::toMcimApi(const QUrl& url)
+{
+    if (!url.isValid() || (url.scheme() != "http" && url.scheme() != "https"))
+        return url;
+
+    const QString host = url.host().toLower();
+    QString path;
+
+    // MCIM 的 API 镜像路径规则：/modrinth/v2/... 与 /curseforge/v1/...
+    // 注意：文件 CDN（cdn.modrinth.com / edge.forgecdn.net）实测只是 302 回官方 CDN，
+    // 镜像它们只会平白多一跳，因此这里不做替换。
+    if (host == "api.modrinth.com" || host == "staging-api.modrinth.com") {
+        path = "/modrinth" + url.path();
+    } else if (host == "api.curseforge.com") {
+        path = "/curseforge" + url.path();
+    } else {
+        return url;
+    }
+
+    QUrl mirrored = url;
+    mirrored.setHost(s_mcimHost);
+    mirrored.setPort(-1);
+    mirrored.setPath(path);
+    return mirrored;
+}
 
 QUrl Net::Mirror::toBmclapi(const QUrl& url)
 {

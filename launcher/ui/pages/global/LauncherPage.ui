@@ -793,6 +793,54 @@
             </property>
            </spacer>
           </item>
+          <item row="4" column="0">
+           <widget class="QLabel" name="downloadThreadsLabel">
+            <property name="toolTip">
+             <string>Parallel connections used for downloading a single mod file. Set to 1 to disable multi-connection downloads.</string>
+            </property>
+            <property name="text">
+             <string>Connections per File:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="4" column="1">
+           <widget class="QSpinBox" name="downloadThreadsSpinBox">
+            <property name="sizePolicy">
+             <sizepolicy hsizetype="Maximum" vsizetype="Fixed">
+              <horstretch>0</horstretch>
+              <verstretch>0</verstretch>
+             </sizepolicy>
+            </property>
+            <property name="minimumSize">
+             <size>
+              <width>60</width>
+              <height>0</height>
+             </size>
+            </property>
+            <property name="toolTip">
+             <string>Parallel connections used for downloading a single mod file. Set to 1 to disable multi-connection downloads.</string>
+            </property>
+            <property name="minimum">
+             <number>1</number>
+            </property>
+            <property name="maximum">
+             <number>16</number>
+            </property>
+            <property name="value">
+             <number>8</number>
+            </property>
+           </widget>
+          </item>
+          <item row="5" column="0" colspan="3">
+           <widget class="QCheckBox" name="modMirrorCheckBox">
+            <property name="toolTip">
+             <string>Requests the Modrinth / CurseForge API through mod.mcimirror.top first, falling back to the official source on failure. File downloads are not affected.</string>
+            </property>
+            <property name="text">
+             <string>Use MCIM mirror for mod metadata (Modrinth / CurseForge)</string>
+            </property>
+           </widget>
+          </item>
          </layout>
         </widget>
        </item>

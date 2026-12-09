@@ -197,6 +197,13 @@ class Request : public Task {
 
     int m_redirectCount = 0;
 
+    // 模组 API 镜像（MCIM）状态：首次执行时决定用镜像还是官方，失败后最多回退一次
+    QUrl m_officialUrl;
+    bool m_mirrorDecided = false;
+    bool m_usingMcim = false;
+    bool m_mcimFallbackTried = false;
+    bool tryFallbackToOfficial();
+
     HttpMethod m_httpMethod = HttpMethod::Get;
     PostData m_postData;
 

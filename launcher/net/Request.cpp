@@ -99,6 +99,21 @@ bool isModCdnHost(const QString& host)
 constexpr qint64 kMinSegmentedSize = 512 * 1024;   // 小于 512 KiB 的文件没必要分段
 constexpr qint64 kMinSegmentSize = 128 * 1024;     // 每段至少 128 KiB
 constexpr int kMaxSegments = 16;
+constexpr int kMaxSegmentRetries = 10;             // 单个分段的最大重试次数
+
+// 分段下载的每连接超时：至少要给 60 秒空闲容忍，否则慢速网络下排队的分段会被判超时
+int segmentTransferTimeoutMs()
+{
+#ifdef LAUNCHER_APPLICATION
+    const int seconds = APPLICATION->settings()->get("RequestTimeout").toInt();
+    if (seconds <= 0) {
+        return 0;  // 0 表示不限制
+    }
+    return std::max(seconds, 60) * 1000;
+#else
+    return 0;
+#endif
+}
 
 // ---- 模组 API 镜像（MCIM）健康状态 ----
 // 镜像不可用时，避免每个请求都先撞一次镜像；失败到一定次数后短暂熔断，回到官方源。
@@ -611,6 +626,7 @@ void Request::startSegmentedDownload(const QNetworkRequest& baseRequest)
 
     QNetworkRequest probeRequest(baseRequest);
     probeRequest.setRawHeader("Range", "bytes=0-0");
+    probeRequest.setTransferTimeout(segmentTransferTimeoutMs());
     m_segBaseRequest = baseRequest;
 
     auto* reply = m_network->get(probeRequest);
@@ -707,6 +723,7 @@ void Request::probeFinished()
         QNetworkRequest segmentRequest(m_segBaseRequest);
         segmentRequest.setRawHeader("Range",
                                     QStringLiteral("bytes=%1-%2").arg(segment.start).arg(segment.end).toUtf8());
+        segmentRequest.setTransferTimeout(segmentTransferTimeoutMs());
 
         segment.reply = m_network->get(segmentRequest);
         connect(segment.reply, &QNetworkReply::sslErrors, this, &Request::sslErrors);
@@ -781,6 +798,7 @@ void Request::segmentFinished(int index)
 
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     const auto networkError = reply->error();
+    const QString networkErrorString = reply->errorString();
 
     segment.file->flush();
     segment.file->close();
@@ -788,19 +806,91 @@ void Request::segmentFinished(int index)
     reply->deleteLater();
 
     if (networkError != QNetworkReply::NoError || status != 206) {
-        finishSegmentedDownload(tr("Segment %1 failed (HTTP %2)").arg(index + 1).arg(status));
+        // 连接被重置 / 超时 / 服务端提前关闭都属于可重试错误；只有明确的 403 / 404 才直接判失败
+        const bool fatalStatus = (status == 403 || status == 404);
+        if (!fatalStatus && retrySegment(index)) {
+            return;
+        }
+        finishSegmentedDownload(
+            tr("Segment %1 failed (HTTP %2: %3)").arg(index + 1).arg(status).arg(networkErrorString));
         return;
     }
     if (segment.received != (segment.end - segment.start + 1)) {
+        if (retrySegment(index)) {
+            return;
+        }
         finishSegmentedDownload(tr("Segment %1 is incomplete").arg(index + 1));
         return;
     }
 
-    const bool allFinished =
-        std::all_of(m_segments.begin(), m_segments.end(), [](const auto& other) { return other->reply == nullptr; });
-    if (allFinished) {
+    if (allSegmentsDone()) {
         finishSegmentedDownload({});
     }
+}
+
+bool Request::retrySegment(int index)
+{
+    if (m_segFinishing || !m_segmentedDownload) {
+        return false;
+    }
+    if (index < 0 || index >= static_cast<int>(m_segments.size())) {
+        return false;
+    }
+
+    auto& segment = *m_segments[static_cast<size_t>(index)];
+    if (segment.retries >= kMaxSegmentRetries) {
+        return false;
+    }
+    if (segment.received >= segment.end - segment.start + 1) {
+        return false;
+    }
+
+    // 从已经写盘的位置续传，而不是从头再来
+    const qint64 resumeFrom = segment.start + segment.received;
+    segment.retries++;
+    segment.pendingRetry = true;
+
+    const int delayMs = std::min(1000 * segment.retries, 8000);
+    qCDebug(m_logCat) << getUid().toString() << "Retrying segment" << (index + 1) << "from byte" << resumeFrom << "in"
+                      << delayMs << "ms (attempt" << segment.retries << ")";
+
+    QTimer::singleShot(delayMs, this, [this, index, resumeFrom] {
+        if (m_segFinishing || !m_segmentedDownload) {
+            return;
+        }
+        if (index < 0 || index >= static_cast<int>(m_segments.size())) {
+            return;
+        }
+        auto& seg = *m_segments[static_cast<size_t>(index)];
+        seg.pendingRetry = false;
+        if (seg.reply != nullptr) {
+            return;
+        }
+        if (!seg.file->open(QIODevice::ReadWrite) || !seg.file->seek(resumeFrom)) {
+            finishSegmentedDownload(tr("Could not reopen the temporary file for segment %1").arg(index + 1));
+            return;
+        }
+
+        QNetworkRequest segmentRequest(m_segBaseRequest);
+        segmentRequest.setRawHeader("Range", QStringLiteral("bytes=%1-%2").arg(resumeFrom).arg(seg.end).toUtf8());
+        segmentRequest.setTransferTimeout(segmentTransferTimeoutMs());
+
+        seg.reply = m_network->get(segmentRequest);
+        connect(seg.reply, &QNetworkReply::sslErrors, this, &Request::sslErrors);
+        connect(seg.reply, &QNetworkReply::readyRead, this, [this, index] { segmentReadyRead(index); });
+        connect(seg.reply, &QNetworkReply::finished, this, [this, index] { segmentFinished(index); });
+    });
+
+    return true;
+}
+
+bool Request::allSegmentsDone() const
+{
+    if (m_segReceived < m_segTotalSize) {
+        return false;
+    }
+    return std::all_of(m_segments.begin(), m_segments.end(),
+                       [](const auto& segment) { return segment->reply == nullptr && !segment->pendingRetry; });
 }
 
 void Request::finishSegmentedDownload(const QString& error)

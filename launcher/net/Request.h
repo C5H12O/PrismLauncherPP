@@ -214,11 +214,15 @@ class Request : public Task {
         qint64 start = 0;
         qint64 end = 0;
         qint64 received = 0;
+        int retries = 0;
+        bool pendingRetry = false;
     };
     void startSegmentedDownload(const QNetworkRequest& baseRequest);
     void probeFinished();
     void segmentReadyRead(int index);
     void segmentFinished(int index);
+    bool retrySegment(int index);
+    bool allSegmentsDone() const;
     void finishSegmentedDownload(const QString& error);
     std::vector<std::unique_ptr<Segment>> m_segments;
     QNetworkRequest m_segBaseRequest;
